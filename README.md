@@ -423,6 +423,28 @@ npx prisma studio
 
 No Catálogo, confira os registros de `Produto`. Em Pedidos, confira `produtoId`, `quantidade`, `clienteEmail`, `precoUnitario`, `total`, `status` e `criadoEm`.
 
+### Configuração das variáveis de ambiente
+
+Cada serviço possui um arquivo `.env.example` com as variáveis necessárias para execução.
+
+Antes de iniciar os serviços, crie uma cópia desse arquivo com o nome `.env`:
+
+**Catálogo:**
+```cmd
+cd catalogo-service
+copy .env.example .env
+```
+
+**Pedidos:**
+```cmd
+cd pedidos-service
+copy .env.example .env
+```
+
+Depois, confira e ajuste os valores de `DATABASE_URL`, caso necessário.
+
+> Os arquivos `.env` não devem ser enviados ao GitHub. Utilize os arquivos `.env.example` para documentar as configurações necessárias.
+
 ## 9. Organização do código
 
 - `prisma/schema.prisma`: modelo de dados de cada serviço.
