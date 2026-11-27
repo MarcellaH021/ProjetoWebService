@@ -1,60 +1,114 @@
-# Projeto Integrador — Sistema Distribuído de Pedidos (Parte 1)
+# Projeto Integrador — Sistema Distribuído de Pedidos (Parte 3)
 
 ## Requisitos
 - Node.js 18 ou superior
 - npm
+- Docker Desktop com Docker Compose
 
 ## Estrutura
 ```text
-projeto-webservices-parte-2/
-├── catalogo-service/       # Parte 1 + resposta de reserva com precoUnitario
-├── pedidos-service/        # Parte 2 implementada
-└── notificacoes-service/   # estrutura inicial para a Parte 3
+ProjetoWebService-main/
+├── catalogo-service/       # Catálogo, estoque e banco catalogo_db
+├── pedidos-service/        # Pedidos e banco pedidos_db
+├── notificacoes-service/   # Estrutura inicial para a Parte 4
+└── compose.yml             # PostgreSQL
 ```
 
-## Requisitos
-- Node.js 18 ou superior (usa `fetch` nativo)
-- npm
+## 1. Subir o PostgreSQL
 
-## 1. Configurar os serviços
-Em cada pasta (`catalogo-service` e `pedidos-service`), execute `npm install` e crie o `.env` a partir de `.env.example`.
+Na raiz do projeto, execute:
+
+```bash
+docker compose up -d
+```
+
+O PostgreSQL ficará disponível na porta `5432`.
+
+Crie os dois bancos lógicos:
+
+```bash
+docker exec -it webservices-postgres psql -U postgres -c "CREATE DATABASE catalogo_db;"
+docker exec -it webservices-postgres psql -U postgres -c "CREATE DATABASE pedidos_db;"
+```
+
+Se aparecer a mensagem `database already exists`, os bancos já foram criados e podem ser usados.
+
+## 2. Configurar as variáveis de ambiente
+
+Dentro de `catalogo-service`, copie `.env.example` para `.env`.
 
 No PowerShell:
+
 ```powershell
 Copy-Item .env.example .env
 ```
 
 No Git Bash/Linux/macOS:
+
 ```bash
 cp .env.example .env
 ```
 
-Confira:
-- `catalogo-service/.env`: `PORT=3001`
-- `pedidos-service/.env`: `PORT=3000` e `CATALOG_URL=http://localhost:3001`
+O arquivo `catalogo-service/.env` deve conter:
 
-## 2. Iniciar os dois serviços
+```env
+PORT=3001
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/catalogo_db"
+```
+
+Repita em `pedidos-service`. O arquivo `pedidos-service/.env` deve conter:
+
+```env
+PORT=3000
+CATALOG_URL=http://localhost:3001
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/pedidos_db"
+```
+
+Os arquivos `.env` reais não devem ser enviados ao Git. Os arquivos `.env.example` devem ser versionados.
+
+## 3. Instalar dependências e preparar o Prisma
+
+Execute os comandos dentro de cada serviço, primeiro em `catalogo-service` e depois em `pedidos-service`:
+
+```bash
+npm install
+npx prisma generate
+npx prisma migrate deploy
+```
+
+As migrations iniciais já estão versionadas em `prisma/migrations/`. Elas criam a tabela `Produto` no `catalogo_db` e a tabela `Pedido` no `pedidos_db`.
+
+Para criar uma nova migration depois de alterar um schema, use:
+
+```bash
+npx prisma migrate dev --name nome_da_mudanca
+npx prisma generate
+```
+
+## 4. Iniciar os serviços
+
 Abra dois terminais diferentes.
 
 Terminal 1:
+
 ```bash
 cd catalogo-service
-npm install
 npm run dev
 ```
 
 Terminal 2:
+
 ```bash
 cd pedidos-service
-npm install
 npm run dev
 ```
 
-Catálogo fica em `http://localhost:3001` e Pedidos em `http://localhost:3000`. Os dois precisam permanecer ligados ao mesmo tempo.
+O Catálogo fica em `http://localhost:3001` e Pedidos em `http://localhost:3000`. Os dois serviços e o PostgreSQL precisam permanecer ligados.
 
-## 3. Endpoints
+## 5. Endpoints
 
 ### Catálogo/Estoque
+
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/produtos` | Lista produtos |
@@ -62,13 +116,28 @@ Catálogo fica em `http://localhost:3001` e Pedidos em `http://localhost:3000`. 
 | POST | `/produtos` | Cadastra produto |
 | POST | `/produtos/:id/reservas` | Reserva estoque e devolve preço unitário |
 
+Exemplo de cadastro:
+
+`POST http://localhost:3001/produtos`
+
+```json
+{
+  "nome": "Mouse",
+  "preco": 50,
+  "estoque": 8
+}
+```
+
 Exemplo de reserva:
+
 `POST http://localhost:3001/produtos/1/reservas`
+
 ```json
 { "quantidade": 2 }
 ```
 
 Resposta 200:
+
 ```json
 {
   "produtoId": 1,
@@ -79,14 +148,17 @@ Resposta 200:
 ```
 
 ### Pedidos
+
 | Método | Rota | Descrição |
 |---|---|---|
 | POST | `/pedidos` | Cria pedido após reservar estoque |
-| GET | `/pedidos` | Lista pedidos criados |
+| GET | `/pedidos` | Lista pedidos |
 | GET | `/pedidos/:id` | Busca pedido por ID |
 
 Exemplo:
+
 `POST http://localhost:3000/pedidos`
+
 ```json
 {
   "produtoId": 1,
@@ -97,50 +169,56 @@ Exemplo:
 
 O cliente não envia preço nem total. Pedidos usa `precoUnitario` devolvido pelo Catálogo e calcula `total = precoUnitario * quantidade`.
 
-## 4. Testes no Thunder Client
+## 6. Testes no Thunder Client
+
 Execute nesta ordem:
 
-1. `GET http://localhost:3001/produtos` — esperado 200.
-2. `POST http://localhost:3001/produtos/1/reservas` com `{"quantidade":2}` — esperado 200 e deve conter `precoUnitario`.
-3. `POST http://localhost:3000/pedidos` com o JSON válido acima — esperado 201.
-4. `GET http://localhost:3000/pedidos` — deve listar o pedido.
-5. `GET http://localhost:3000/pedidos/1` — deve retornar o pedido.
-6. Remova `clienteEmail` do body — esperado 400.
-7. Use `quantidade: 0` — esperado 400.
-8. Use `produtoId: 999` — esperado 404.
-9. Solicite quantidade maior que o estoque disponível — esperado 409.
-10. Desligue Catálogo e tente criar um pedido — esperado 502.
-11. Depois dos erros, consulte `GET /pedidos`: nenhum pedido inválido deve ter sido salvo.
+1. `POST /produtos` com os dados válidos — esperado 201 e registro no `catalogo_db`.
+2. Reinicie o Catálogo e faça `GET /produtos` — o produto deve continuar existindo.
+3. `POST /pedidos` com o JSON válido — esperado 201 e registro no `pedidos_db`.
+4. Reinicie Pedidos e faça `GET /pedidos` — o pedido deve continuar existindo.
+5. Faça uma reserva acima do estoque — esperado 409 e nenhum pedido novo.
+6. Use `produtoId: 999` em um pedido — esperado 404 e nenhum pedido novo.
+7. Pare o PostgreSQL e faça uma requisição — a API deve apresentar erro controlado, sem stack trace no cliente.
+8. Reative o PostgreSQL e repita o fluxo — deve voltar a funcionar.
 
-**Atenção:** cada reserva bem-sucedida reduz o estoque. Como os dados ficam em memória, reiniciar o Catálogo restaura os produtos e quantidades iniciais.
+## 7. Prisma Studio
 
-## 5. Organização do código
-- `clients/catalogo.client.ts`: chamada HTTP e tradução dos erros do Catálogo.
-- `services/pedidos.service.ts`: validação, reserva, cálculo e criação do pedido.
-- `controllers/pedidos.controller.ts`: recebe a requisição e envia a resposta.
-- `routes/pedidos.routes.ts`: registra as rotas.
-- `data/pedidos.ts`: coleção local de pedidos.
-- `server.ts`: configura e inicia o Express.
+Para visualizar os registros, execute dentro do serviço desejado:
 
-## 6. Regras atendidas
-- Catálogo é dono de produtos, preços e estoque.
-- Pedidos não acessa os dados internos do Catálogo.
-- O pedido só é inserido no array após a reserva confirmada.
-- 400, 404 e 409 são tratados conforme o resultado da integração.
-- Falha de conexão ou resposta 5xx do Catálogo vira 502.
-- `.env` e `node_modules` não devem ser enviados ao Git.
-
-## Commit sugerido
 ```bash
-git add .
-git commit -m "Parte 2 - integração de Pedidos com Catálogo"
+npx prisma studio
 ```
 
-## Observações
-- Os dados ficam em memória: reiniciar o serviço restaura os produtos iniciais.
-- O formato de produto adotado nesta implementação é `id`, `nome`, `preco` e `estoque`, pois a aula define os comportamentos dos endpoints, mas não fixa todos os campos do cadastro.
-- Não envie `node_modules`  e nem arquivos `.env` reais ao Git. Os arquivos `.env.example` podem ser versionados.
+No Catálogo, confira os registros de `Produto`. Em Pedidos, confira `produtoId`, `quantidade`, `clienteEmail`, `precoUnitario`, `total`, `status` e `criadoEm`.
 
-# Projeto Integrador — Web Services (Parte 2)
+## 8. Organização do código
 
-Implementação da Parte 2: o serviço **Pedidos** chama o serviço **Catálogo/Estoque** por HTTP. O pedido só é registrado depois que a reserva de estoque é confirmada.
+- `prisma/schema.prisma`: modelo de dados de cada serviço.
+- `prisma/migrations/`: histórico versionado das alterações no banco.
+- `src/lib/prisma.ts`: conexão do Prisma Client com PostgreSQL.
+- `catalogo-service/src/repositories/produtos.repository.ts`: operações de persistência dos produtos.
+- `pedidos-service/src/data/pedidos.ts`: operações de persistência dos pedidos.
+- `pedidos-service/src/clients/catalogo.client.ts`: chamada HTTP e tradução dos erros do Catálogo.
+- `pedidos-service/src/services/pedidos.service.ts`: validação, reserva, cálculo e criação do pedido.
+- `pedidos-service/src/controllers/pedidos.controller.ts`: recebe as requisições e envia as respostas.
+- `pedidos-service/src/routes/pedidos.routes.ts`: registra as rotas.
+- `pedidos-service/src/server.ts`: configura e inicia o serviço de Pedidos.
+
+## 9. Regras atendidas
+
+- Catálogo é dono de produtos, preços e estoque.
+- Pedidos é dono dos pedidos confirmados.
+- Cada serviço usa seu próprio banco lógico e sua própria `DATABASE_URL`.
+- `produtoId` em Pedido é uma referência do domínio, não uma foreign key para o banco do Catálogo.
+- O pedido só é persistido depois que o Catálogo confirma a reserva.
+- Os contratos REST da Parte 2 são mantidos.
+- Produtos e Pedidos são persistidos no PostgreSQL, não em arrays em memória.
+- `.env` real e `node_modules` não devem ser enviados ao Git.
+
+## Commit sugerido
+
+```bash
+git add .
+git commit -m "Parte 3 - persistência com PostgreSQL e Prisma"
+```

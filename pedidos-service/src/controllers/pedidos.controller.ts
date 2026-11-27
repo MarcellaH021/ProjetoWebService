@@ -19,34 +19,47 @@ export async function criar(
   }
 }
 
-export function listar(_request: Request, response: Response) {
-  return response.status(200).json(listarPedidos());
+export async function listar(
+  _request: Request,
+  response: Response,
+  next: NextFunction
+) {
+  try {
+    const pedidos = await listarPedidos();
+    return response.status(200).json(pedidos);
+  } catch (error) {
+    return next(error);
+  }
 }
 
-export function buscarPorId(
+export async function buscarPorId(
   request: Request,
   response: Response,
   next: NextFunction
 ) {
-  const id = Number(request.params.id);
+  try {
+    const id = Number(request.params.id);
 
-  if (!Number.isInteger(id) || id <= 0) {
-    return next(new AppError(
-      "ID do pedido inválido",
-      400,
-      "ID_INVALIDO"
-    ));
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new AppError(
+        "ID do pedido inválido",
+        400,
+        "ID_INVALIDO"
+      );
+    }
+
+    const pedido = await buscarPedidoPorId(id);
+
+    if (!pedido) {
+      throw new AppError(
+        "Pedido não encontrado",
+        404,
+        "PEDIDO_NAO_ENCONTRADO"
+      );
+    }
+
+    return response.status(200).json(pedido);
+  } catch (error) {
+    return next(error);
   }
-
-  const pedido = buscarPedidoPorId(id);
-
-  if (!pedido) {
-    return next(new AppError(
-      "Pedido não encontrado",
-      404,
-      "PEDIDO_NAO_ENCONTRADO"
-    ));
-  }
-
-  return response.status(200).json(pedido);
 }

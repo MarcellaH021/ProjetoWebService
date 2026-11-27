@@ -1,9 +1,20 @@
-import { pedidos } from "../data/pedidos";
+import { pedidosRepository } from "../data/pedidos";
 import { AppError } from "../errors/AppError";
 import { CriarPedidoInput, Pedido } from "../types";
 import { reservarProduto } from "../clients/catalogo.client";
 
-let proximoId = 1;
+function formatarPedido(pedido: any): Pedido {
+  return {
+    id: pedido.id,
+    produtoId: pedido.produtoId,
+    quantidade: pedido.quantidade,
+    precoUnitario: Number(pedido.precoUnitario),
+    total: Number(pedido.total),
+    clienteEmail: pedido.clienteEmail,
+    status: pedido.status,
+    criadoEm: pedido.criadoEm.toISOString()
+  };
+}
 
 export async function criarPedido(input: CriarPedidoInput): Promise<Pedido> {
   const { produtoId, quantidade, clienteEmail } = input ?? ({} as CriarPedidoInput);
@@ -27,26 +38,26 @@ export async function criarPedido(input: CriarPedidoInput): Promise<Pedido> {
   // O pedido só será criado depois que o Catálogo confirmar a reserva.
   const reserva = await reservarProduto(produtoId, quantidade);
 
-  const novoPedido: Pedido = {
-    id: proximoId++,
+  const precoUnitario = Number(reserva.precoUnitario);
+  const total = precoUnitario * quantidade;
+
+  const novoPedido = await pedidosRepository.criar({
     produtoId,
     quantidade,
-    precoUnitario: reserva.precoUnitario,
-    total: reserva.precoUnitario * quantidade,
     clienteEmail,
-    status: "confirmado",
-    notificacaoStatus: "nao_enviada",
-    criadoEm: new Date().toISOString()
-  };
+    precoUnitario,
+    total
+  });
 
-  pedidos.push(novoPedido);
-  return novoPedido;
+  return formatarPedido(novoPedido);
 }
 
-export function listarPedidos(): Pedido[] {
-  return pedidos;
+export async function listarPedidos(): Promise<Pedido[]> {
+  const pedidos = await pedidosRepository.listar();
+  return pedidos.map(formatarPedido);
 }
 
-export function buscarPedidoPorId(id: number): Pedido | undefined {
-  return pedidos.find((pedido) => pedido.id === id);
+export async function buscarPedidoPorId(id: number): Promise<Pedido | null> {
+  const pedido = await pedidosRepository.buscarPorId(id);
+  return pedido ? formatarPedido(pedido) : null;
 }
