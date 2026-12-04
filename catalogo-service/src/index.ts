@@ -9,6 +9,16 @@ dotenv.config();
 const app = express();
 app.use(express.json());
 
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const correlationId = req.header("x-correlation-id");
+
+  if (correlationId) {
+    res.setHeader("x-correlation-id", correlationId);
+  }
+
+  next();
+});
+
 const PORT = Number(process.env.PORT) || 3001;
 
 // Dados temporários: serão perdidos quando o serviço for reiniciado.
@@ -116,6 +126,15 @@ app.post("/produtos/:id/reservas", async (req: Request, res: Response, next: Nex
     }
 
     if ("estoqueInsuficiente" in resultado && resultado.estoqueInsuficiente) {
+      console.log(JSON.stringify({
+        service: "catalogo",
+        correlationId: req.header("x-correlation-id") ?? null,
+        action: "reservar_estoque",
+        produtoId: id,
+        quantidade,
+        status: "estoque_insuficiente"
+      }));
+
       return res.status(409).json({
         mensagem: "Estoque insuficiente",
         codigo: "ESTOQUE_INSUFICIENTE"
@@ -123,6 +142,15 @@ app.post("/produtos/:id/reservas", async (req: Request, res: Response, next: Nex
     }
 
     const produto = resultado.produto;
+
+    console.log(JSON.stringify({
+      service: "catalogo",
+      correlationId: req.header("x-correlation-id") ?? null,
+      action: "reservar_estoque",
+      produtoId: id,
+      quantidade,
+      status: "sucesso"
+    }));
 
   //Parte 2: devolve o preço oficial para Pedidos calcular o total.
     return res.status(200).json({

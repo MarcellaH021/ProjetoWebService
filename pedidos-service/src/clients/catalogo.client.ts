@@ -1,10 +1,12 @@
 import dotenv from "dotenv";
 import { AppError } from "../errors/AppError";
 import { ReservaEstoque } from "../types";
+import { fetchComTimeout, TimeoutError } from "./http-client";
 
 dotenv.config();
 
 const CATALOG_URL = process.env.CATALOG_URL;
+const HTTP_TIMEOUT_MS = Number(process.env.HTTP_TIMEOUT_MS) || 2000;
 
 if (!CATALOG_URL) {
   throw new Error("CATALOG_URL não configurada");
@@ -12,20 +14,33 @@ if (!CATALOG_URL) {
 
 export async function reservarProduto(
   produtoId: number,
-  quantidade: number
+  quantidade: number,
+  correlationId: string
 ): Promise<ReservaEstoque> {
   let resposta: Response;
 
   try {
-    resposta = await fetch(
+    resposta = await fetchComTimeout(
       `${CATALOG_URL}/produtos/${produtoId}/reservas`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-correlation-id": correlationId
+        },
         body: JSON.stringify({ quantidade })
-      }
+      },
+      HTTP_TIMEOUT_MS
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof TimeoutError) {
+      throw new AppError(
+        "Catálogo demorou para responder",
+        504,
+        "CATALOGO_TIMEOUT"
+      );
+    }
+
     throw new AppError(
       "Catálogo indisponível",
       502,

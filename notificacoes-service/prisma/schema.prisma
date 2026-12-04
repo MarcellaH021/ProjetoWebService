@@ -1,0 +1,18 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Notificacao {
+  id       Int      @id @default(autoincrement())
+  pedidoId Int
+  destino  String
+  mensagem String
+  status   String   @default("enviada")
+  criadoEm DateTime @default(now())
+}

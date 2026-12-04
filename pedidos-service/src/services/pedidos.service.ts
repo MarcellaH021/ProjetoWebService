@@ -1,7 +1,8 @@
 import { pedidosRepository } from "../data/pedidos";
 import { AppError } from "../errors/AppError";
-import { CriarPedidoInput, Pedido } from "../types";
+import { CriarPedidoInput, Pedido, ReservaEstoque } from "../types";
 import { reservarProduto } from "../clients/catalogo.client";
+import { enviarNotificacao } from "../clients/notificacoes.client";
 
 function formatarPedido(pedido: any): Pedido {
   return {
@@ -16,7 +17,10 @@ function formatarPedido(pedido: any): Pedido {
   };
 }
 
-export async function criarPedido(input: CriarPedidoInput): Promise<Pedido> {
+export async function criarPedido(
+  input: CriarPedidoInput,
+  correlationId: string
+): Promise<Pedido> {
   const { produtoId, quantidade, clienteEmail } = input ?? ({} as CriarPedidoInput);
 
   const emailValido =
@@ -36,7 +40,31 @@ export async function criarPedido(input: CriarPedidoInput): Promise<Pedido> {
   }
 
   // O pedido só será criado depois que o Catálogo confirmar a reserva.
-  const reserva = await reservarProduto(produtoId, quantidade);
+  let reserva: ReservaEstoque;
+
+  try {
+    reserva = await reservarProduto(produtoId, quantidade, correlationId);
+
+    console.log(JSON.stringify({
+      service: "pedidos",
+      correlationId,
+      action: "reservar_estoque",
+      produtoId,
+      quantidade,
+      status: "sucesso"
+    }));
+  } catch (error) {
+    console.log(JSON.stringify({
+      service: "pedidos",
+      correlationId,
+      action: "reservar_estoque",
+      produtoId,
+      quantidade,
+      status: error instanceof AppError ? error.code : "erro"
+    }));
+
+    throw error;
+  }
 
   const precoUnitario = Number(reserva.precoUnitario);
   const total = precoUnitario * quantidade;
@@ -49,7 +77,42 @@ export async function criarPedido(input: CriarPedidoInput): Promise<Pedido> {
     total
   });
 
-  return formatarPedido(novoPedido);
+  console.log(JSON.stringify({
+    service: "pedidos",
+    correlationId,
+    action: "criar_pedido",
+    pedidoId: novoPedido.id,
+    status: "sucesso"
+  }));
+
+  let notificacaoStatus = "enviada";
+
+  try {
+    const resposta = await enviarNotificacao(
+      novoPedido.id,
+      clienteEmail,
+      correlationId
+    );
+
+    if (!resposta) {
+      notificacaoStatus = "pendente";
+    }
+  } catch {
+    notificacaoStatus = "pendente";
+  }
+
+  console.log(JSON.stringify({
+    service: "pedidos",
+    correlationId,
+    action: "enviar_notificacao",
+    pedidoId: novoPedido.id,
+    status: notificacaoStatus
+  }));
+
+  return {
+    ...formatarPedido(novoPedido),
+    notificacaoStatus
+  };
 }
 
 export async function listarPedidos(): Promise<Pedido[]> {

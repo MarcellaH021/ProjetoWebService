@@ -12,7 +12,7 @@ export async function criar(
   next: NextFunction
 ) {
   try {
-    const pedido = await criarPedido(request.body);
+    const pedido = await criarPedido(request.body, request.correlationId);
     return response.status(201).json(pedido);
   } catch (error) {
     return next(error);

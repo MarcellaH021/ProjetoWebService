@@ -13,6 +13,7 @@ export interface Pedido {
   clienteEmail: string;
   status: string;
   criadoEm: string;
+  notificacaoStatus?: string;
 }
 
 export interface ReservaEstoque {

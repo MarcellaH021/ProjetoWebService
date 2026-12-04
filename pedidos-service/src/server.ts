@@ -3,11 +3,13 @@ import dotenv from "dotenv";
 import pedidosRoutes from "./routes/pedidos.routes";
 import { AppError } from "./errors/AppError";
 import { prisma } from "./lib/prisma";
+import { correlationMiddleware } from "./middlewares/correlation.middleware";
 
 dotenv.config();
 
 const app = express();
 app.use(express.json());
+app.use(correlationMiddleware);
 
 app.use(pedidosRoutes);
 
